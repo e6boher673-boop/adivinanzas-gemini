@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Adivina-Master: Niveles y Puntos</title>
+    <style>
+        :root {
+            --lvl1: #3b82f6; --lvl2: #8b5cf6; --lvl3: #f59e0b;
+            --bg: #0f172a; --card: #1e293b; --text: #f8fafc;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            transition: background 0.5s ease;
+        }
+
+        .game-container {
+            background: var(--card);
+            padding: 2rem;
+            border-radius: 1.5rem;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            text-align: center;
+            border: 2px solid #334155;
+        }
+
+        /* --- HEADER E INFO --- */
+        .stats-bar {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+        }
+
+        .stat-box {
+            background: rgba(255,255,255,0.05);
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid #475569;
+        }
+
+        .level-badge {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+            background: var(--lvl1);
+        }
+
+        /* --- PUNTOS Y COMBO --- */
+        #score { font-size: 1.5rem; color: #fbbf24; display: block; }
+        #combo-tag { 
+            color: #ec4899; 
+            font-weight: bold; 
+            font-size: 0.8rem; 
+            height: 20px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        /* --- JUEGO --- */
+        #riddle-display {
+            font-size: 1.3rem;
+            margin: 20px 0;
+            min-height: 100px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1.4;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            border-radius: 10px;
+            border: 2px solid #475569;
+            background: #0f172a;
+            color: white;
+            text-align: center;
+            font-size: 1.1rem;
+            margin-bottom: 15px;
+        }
+
+        input:focus { border-color: var(--lvl1); outline: none; }
+
+        .btns { display: flex; gap: 10px; }
+        button {
+            flex: 1;
+            padding: 12px;
+            border-radius: 10px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+
+        .btn-main { background: var(--lvl1); color: white; }
+        button:hover { transform: translateY(-2px); opacity: 0.9; }
+
+        /* --- ANIMACIONES --- */
+        .shake { animation: shake 0.4s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container" id="box">
+    <div id="level-indicator" class="level-badge">Nivel 1: Novato</div>
+    
+    <div class="stats-bar">
+        <div class="stat-box">
+            PUNTOS
+            <span id="score">0</span>
+            <div id="combo-tag">¡COMBO x2!</div>
+        </div>
+        <div class="stat-box">
+            VIDAS
+            <span id="lives" style="font-size: 1.5rem;">❤️❤️❤️</span>
+        </div>
+    </div>
+
+    <div id="riddle-display">Cargando reto...</div>
+
+    <input type="text" id="ans" placeholder="Escribe aquí..." autocomplete="off">
+    
+    <div class="btns">
+        <button class="btn-main" onclick="check()">Enviar Respuesta</button>
+    </div>
+    
+    <p id="msg" style="margin-top: 15px; font-weight: bold;"></p>
+</div>
+
+<script>
+    const gameData = {
+        1: [ // NIVEL 1
+            { q: "Blanca por dentro, verde por fuera. Si quieres que te lo diga, espera.", a: "pera" },
+            { q: "Tiene dientes y no come, tiene cabeza y no piensa.", a: "ajo" }
+        ],
+        2: [ // NIVEL 2
+            { q: "Siempre quietas, siempre inquietas; durmiendo de día, de noche despiertas.", a: "estrellas" },
+            { q: "Cuanto más caliente está, más fresco es.", a: "pan" }
+        ],
+        3: [ // NIVEL 3
+            { q: "Vuela sin alas, silba sin boca, pega sin manos y no lo tocas.", a: "viento" },
+            { q: "Te sigo a todas partes y muero bajo el sol.", a: "sombra" }
+        ]
+    };
+
+    let currentLvl = 1;
+    let currentIdx = 0;
+    let score = 0;
+    let lives = 3;
+    let combo = 0;
+    let startTime;
+
+    const riddleDisp = document.getElementById('riddle-display');
+    const input = document.getElementById('ans');
+    const scoreDisp = document.getElementById('score');
+    const comboTag = document.getElementById('combo-tag');
+    const lvlTag = document.getElementById('level-indicator');
+
+    function init() {
+        if (currentLvl > 3) return win();
+        const riddle = gameData[currentLvl][currentIdx];
+        riddleDisp.innerText = riddle.q;
+        input.value = "";
+        input.focus();
+        startTime = Date.now();
+        updateTheme();
+    }
+
+    function updateTheme() {
+        const colors = { 1: '#3b82f6', 2: '#8b5cf6', 3: '#f59e0b' };
+        const names = { 1: 'Novato', 2: 'Intermedio', 3: 'Maestro' };
+        document.documentElement.style.setProperty('--lvl1', colors[currentLvl]);
+        lvlTag.innerText = `Nivel ${currentLvl}: ${names[currentLvl]}`;
+        lvlTag.style.background = colors[currentLvl];
+    }
+
+    function check() {
+        const userAns = input.value.toLowerCase().trim();
+        const correctAns = gameData[currentLvl][currentIdx].a;
+
+        if (userAns === correctAns) {
+            // Calcular puntos
+            const timeTaken = (Date.now() - startTime) / 1000;
+            let points = 100;
+            if (timeTaken < 5) points += 50; // Bonus rapidez
+            
+            combo++;
+            if (combo > 1) {
+                points *= combo;
+                comboTag.style.opacity = 1;
+                comboTag.innerText = `¡COMBO x${combo}!`;
+            }
+
+            score += points;
+            scoreDisp.innerText = score;
+            
+            document.getElementById('msg').innerText = "¡Correcto! + " + points;
+            document.getElementById('msg').style.color = "#4ade80";
+
+            currentIdx++;
+            if (currentIdx >= gameData[currentLvl].length) {
+                currentLvl++;
+                currentIdx = 0;
+                setTimeout(() => alert("¡Subiste de nivel!"), 200);
+            }
+            
+            setTimeout(init, 1000);
+        } else {
+            // Error
+            lives--;
+            combo = 0;
+            comboTag.style.opacity = 0;
+            document.getElementById('lives').innerText = "❤️".repeat(lives);
+            document.getElementById('msg').innerText = "¡Error! Intenta de nuevo";
+            document.getElementById('msg').style.color = "#f87171";
+            document.getElementById('box').classList.add('shake');
+            setTimeout(() => document.getElementById('box').classList.remove('shake'), 400);
+
+            if (lives <= 0) endGame();
+        }
+    }
+
+    function endGame() {
+        document.getElementById('box').innerHTML = `<h1>FIN DEL JUEGO</h1><p>Puntos finales: ${score}</p><button onclick="location.reload()" class="btn-main">Reiniciar</button>`;
+    }
+
+    function win() {
+        document.getElementById('box').innerHTML = `<h1>🏆 ¡ERES UN MAESTRO!</h1><p>Superaste todos los niveles.</p><p>Puntos finales: ${score}</p><button onclick="location.reload()" class="btn-main">Jugar de nuevo</button>`;
+    }
+
+    input.addEventListener("keypress", (e) => { if(e.key === 'Enter') check(); });
+    init();
+</script>
+
+</body>
+</html>
